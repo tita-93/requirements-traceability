@@ -1,6 +1,8 @@
 name: windows-app
-# Builds a double-click Windows app on a version tag (e.g. v0.1.0) or from the Actions tab.
+# Builds a double-click Windows app when a release is published, on a version tag, or from the Actions tab.
 on:
+  release:
+    types: [published]
   push:
     tags: ["v*"]
   workflow_dispatch:
