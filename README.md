@@ -80,7 +80,7 @@ Notes:
 
 ## Install
 
-**No Python:** download `Traceability.exe` from the [Releases](https://github.com/tita-93/requirements-traceability/releases) page (Windows).
+**No Python:** download `Traceability.exe` from the [Releases](https://github.com/tita-93/requirements-traceability/releases) page (Windows). Blocked by Windows? See [Windows app: if it is blocked](#windows-app-if-it-is-blocked).
 
 **With Python 3.10+:**
 
