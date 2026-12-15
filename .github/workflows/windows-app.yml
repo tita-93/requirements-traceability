@@ -19,7 +19,7 @@ jobs:
       - name: SHA256 checksum
         shell: pwsh
         run: (Get-FileHash dist/Traceability.exe -Algorithm SHA256).Hash.ToLower() + "  Traceability.exe" | Out-File -Encoding ascii dist/Traceability.exe.sha256
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Traceability-windows
           path: |
