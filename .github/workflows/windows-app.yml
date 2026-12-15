@@ -1,0 +1,27 @@
+name: windows-app
+# Builds a double-click Windows app (no Python needed).
+# Runs when you push a version tag (e.g. v0.1.0) or press "Run workflow" in the Actions tab.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install ".[full]" pyinstaller
+      - run: pyinstaller --noconfirm --onefile --windowed --name Traceability --add-data "src/tracekit/demo_data;tracekit/demo_data" --collect-submodules tracekit app.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Traceability-windows
+          path: dist/Traceability.exe
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/Traceability.exe

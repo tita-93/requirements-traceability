@@ -8,7 +8,31 @@ Built for hardware and system V&V teams in regulated industries (medical ISO 134
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
-![Report summary](docs/images/report_summary.png)
+![GUI](docs/images/gui_matrix.png)
+
+---
+
+## Three ways to use it
+
+| You are... | Use |
+|---|---|
+| Not a programmer | **Windows app:** download `Traceability.exe` from [Releases](https://github.com/tita-93/requirements-traceability/releases), double-click, done |
+| Comfortable with Python | **GUI:** `tracekit-gui`, or **command line:** `tracekit report ...` |
+| Automating releases | **CI gate:** `tracekit report ... --gate` (exit code 1 blocks the pipeline) |
+
+---
+
+## The GUI
+
+1. **Choose your files** with the Browse buttons: requirements, test cases, test results (CSV or Excel). Or press **Load demo files**.
+2. **Set the release gate:** minimum coverage, high-risk rules, allow failed tests or not.
+3. Press **Run**.
+
+You get the gate verdict, the coverage cards, a colour-coded matrix, the issues list, charts, and buttons to open the HTML report and the Excel matrix.
+
+| Issues tab | Charts tab |
+|---|---|
+| ![Issues](docs/images/gui_issues.png) | ![Charts](docs/images/gui_charts.png) |
 
 ---
 
@@ -27,11 +51,16 @@ Built for hardware and system V&V teams in regulated industries (medical ISO 134
 
 ## Install
 
+**No Python:** download `Traceability.exe` from the [Releases](https://github.com/tita-93/requirements-traceability/releases) page (Windows).
+
+**With Python 3.10+:**
+
 ```bash
 pip install "tracekit[full] @ git+https://github.com/tita-93/requirements-traceability.git"
+tracekit-gui          # open the window
 ```
 
-`[full]` adds charts (matplotlib) and Excel support (openpyxl). Without it, you still get the HTML report and CSV, just without charts.
+`[full]` adds charts (matplotlib), Excel support (openpyxl) and GUI images (pillow). On Linux, the GUI also needs `sudo apt install python3-tk`.
 
 ## Try it in 10 seconds
 
@@ -89,7 +118,9 @@ Accepted column names:
 
 ---
 
-## Example output
+## Example output (HTML report)
+
+![Report summary](docs/images/report_summary.png)
 
 ### Requirement to test matrix
 ✔ passed, ✖ failed, • blocked or not run. Hover a cell to see the test result.

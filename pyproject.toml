@@ -14,11 +14,14 @@ keywords = ["traceability", "requirements", "verification", "validation", "test 
 dependencies = []
 
 [project.optional-dependencies]
-full = ["matplotlib>=3.5", "openpyxl>=3.0"]
+full = ["matplotlib>=3.5", "openpyxl>=3.0", "pillow>=9"]
 dev = ["pytest>=7", "matplotlib>=3.5", "openpyxl>=3.0"]
 
 [project.scripts]
 tracekit = "tracekit.cli:main"
+
+[project.gui-scripts]
+tracekit-gui = "tracekit.gui:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -10,3 +10,6 @@ venv/
 .idea/
 results/
 trace_report*/
+build/
+dist/
+*.spec
