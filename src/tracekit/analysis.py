@@ -1,18 +1,4 @@
-"""
-analysis.py
-Builds the traceability matrix and decides the status of every requirement.
-
-Requirement status (worst first):
-    FAILED        at least one linked test's latest result is FAIL
-    NOT_COVERED   no test is linked to it (and its method is Test)
-    BLOCKED       a linked test is BLOCKED
-    NOT_RUN       linked tests exist but at least one has no result yet
-    VERIFIED      every linked test's latest result is PASS
-    OTHER_METHOD  verified by Inspection / Analysis / Demonstration, not by test
-
-Only the LATEST result of each test counts (by date, then file order), so
-re-runs after a fix are handled correctly.
-"""
+"""Builds the traceability matrix and decides the status of every requirement."""
 from __future__ import annotations
 
 from collections import OrderedDict
@@ -43,10 +29,7 @@ class ClauseStatus:
     reqs: List[str]
     req_status: Dict[str, str]
     status: str
-    # VERIFIED / OTHER_METHOD : all its requirements verified
-    # FAILED / BLOCKED / NOT_RUN : worst state of its requirements (an untested requirement counts as NOT_RUN)
-    # NOT_COVERED : no requirement implements this clause
-    # NOT_APPLICABLE : marked not applicable in the clause list
+    # Worst status of its requirements; NOT_COVERED means no requirement, NOT_APPLICABLE means out of scope.
 
 
 @dataclass
@@ -54,15 +37,15 @@ class TraceReport:
     requirements: List[ReqStatus]
     tests: List[TestCase]
     latest: Dict[str, TestResult]
-    orphan_tests: List[str] = field(default_factory=list)       # test links to no known req
-    unknown_links: Dict[str, List[str]] = field(default_factory=dict)  # test -> unknown req ids
+    orphan_tests: List[str] = field(default_factory=list)  # test links to no known req
+    unknown_links: Dict[str, List[str]] = field(default_factory=dict)  # test to unknown req ids
     tests_without_result: List[str] = field(default_factory=list)
     results_unknown_test: List[str] = field(default_factory=list)
     clauses: List[ClauseStatus] = field(default_factory=list)
     standard: str = ""
-    unknown_clause_refs: Dict[str, List[str]] = field(default_factory=dict)  # req -> unknown clause ids
+    unknown_clause_refs: Dict[str, List[str]] = field(default_factory=dict)  # req to unknown clause ids
 
-    # ---- metrics --------------------------------------------------------
+    # metrics
     def count(self, status: str) -> int:
         return sum(1 for r in self.requirements if r.status == status)
 
@@ -104,9 +87,7 @@ class TraceReport:
     def gate(self, min_coverage: float = 100.0, allow_failed: bool = False,
              require_high_risk_verified: bool = True,
              min_clause_coverage: Optional[float] = None) -> List[str]:
-        """Release gate. Returns the reasons it fails (empty list = gate passed).
-        min_clause_coverage: if a standard is loaded, the share of applicable
-        clauses that must be covered by requirements (default: same as min_coverage)."""
+        """Release gate. Returns the reasons it fails (empty list = gate passed)."""
         reasons = []
         if self.clauses:
             need = min_coverage if min_clause_coverage is None else min_clause_coverage
@@ -169,7 +150,7 @@ def analyze(requirements: Sequence[Requirement], tests: Sequence[TestCase],
     for rid, req in req_ids.items():
         res = {tid: (latest[tid].result if tid in latest else "NOT_RUN") for tid in links[rid]}
         statuses.append(ReqStatus(req, links[rid], res, _status(req, list(res.values()))))
-    # ---- standard layer: clause -> requirements -> tests -> results
+    # standard layer: clause to requirements to tests to results
     rank = {s: i for i, s in enumerate(STATUS_ORDER)}
     clause_ids = OrderedDict((c.clause_id, c) for c in clauses)
     by_clause: Dict[str, List[str]] = {cid: [] for cid in clause_ids}
@@ -191,7 +172,7 @@ def analyze(requirements: Sequence[Requirement], tests: Sequence[TestCase],
             st = "NOT_COVERED"
         else:
             st = min(rs.values(), key=lambda s: rank.get(s, 99))
-            if st == "NOT_COVERED":      # a requirement exists but has no test yet
+            if st == "NOT_COVERED":  # a requirement exists but has no test yet
                 st = "NOT_RUN"
         clause_statuses.append(ClauseStatus(cl, by_clause[cid], rs, st))
 

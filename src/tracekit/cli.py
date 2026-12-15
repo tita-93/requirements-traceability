@@ -1,14 +1,4 @@
-"""
-tracekit command line
-
-    tracekit report -r requirements.csv -t tests.csv -R results.csv -o report/
-    tracekit report ... -s clauses.csv --standard "IEC 60601-1"   (trace a standard or customer spec)
-    tracekit report ... --gate --min-coverage 95      (exit code 1 if the gate fails, for CI)
-    tracekit gui                                       (point-and-click window)
-    tracekit demo                                      (runs on the bundled example data)
-
-Inputs can be .csv (comma, semicolon or tab) or .xlsx.
-"""
+"""tracekit command line: report, pdf, gui and demo."""
 from __future__ import annotations
 
 import argparse
@@ -66,9 +56,29 @@ def main(argv=None) -> int:
     r.add_argument("--min-coverage", type=float, default=100.0)
     r.add_argument("--allow-failed", action="store_true")
     sub.add_parser("gui", help="open the point-and-click window")
+    pp = sub.add_parser("pdf", help="read clauses and 'shall' statements from a standard or spec PDF")
+    pp.add_argument("pdf")
+    pp.add_argument("-o", "--out", default="clauses.csv", help="clause list CSV to write")
+    pp.add_argument("--requirements", help="also write draft requirements (one per 'shall') to this CSV")
+    pp.add_argument("--standard", default="", help="name of the standard")
+    pp.add_argument("--depth", type=int, default=6, help="max clause depth, e.g. 2 = 4.1 but not 4.1.1")
+    pp.add_argument("--include-should", action="store_true", help="draft requirements also from 'should'")
+    pp.add_argument("--all-applicable", action="store_true", help="do not exclude clauses without 'shall'")
     d = sub.add_parser("demo", help="run on the bundled example data")
     d.add_argument("-o", "--out", default="trace_report_demo")
     a = p.parse_args(argv)
+    if a.cmd == "pdf":
+        from .pdfimport import extract_clauses, save_clauses_csv, save_draft_requirements
+        cl = extract_clauses(a.pdf, a.depth, only_with_shall=not a.all_applicable)
+        n_shall = sum(len(c.shall) for c in cl)
+        print(f"{len(cl)} clauses found, {sum(c.applicable for c in cl)} applicable, {n_shall} 'shall' statements")
+        for c in cl:
+            print(f"  {'[x]' if c.applicable else '[ ]'} {c.clause_id:<10} {c.title[:60]:<60} shall {len(c.shall)}")
+        print("saved", save_clauses_csv(cl, a.out, a.standard))
+        if a.requirements:
+            print("saved", save_draft_requirements(cl, a.requirements, include_should=a.include_should))
+        print("Review the CSV (applicable column), then use it with: tracekit report -s", a.out, "...")
+        return 0
     if a.cmd == "gui":
         from .gui import main as gui_main
         gui_main()

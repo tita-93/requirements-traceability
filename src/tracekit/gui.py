@@ -1,15 +1,4 @@
-"""
-gui.py
-Point-and-click window for tracekit. No Python knowledge needed.
-
-    tracekit-gui        (or: tracekit gui, or: python -m tracekit gui)
-
-1. Choose the requirements, tests and (optional) results files: CSV or Excel.
-   Or press "Load demo files".
-2. Set the release gate (minimum coverage, failed tests, high risk).
-3. Press Run. See coverage cards, the gate verdict, the colour-coded matrix,
-   the issues list, charts, and open the HTML / Excel report.
-"""
+"""Point-and-click window for tracekit. No Python knowledge needed."""
 from __future__ import annotations
 
 import os
@@ -27,6 +16,7 @@ from .report import COLORS, FILLS, _issues, clause_rows, write_all, write_html
 
 DEMO_DIR = os.path.join(os.path.dirname(__file__), "demo_data")
 FILETYPES = [("CSV or Excel", "*.csv *.xlsx *.txt"), ("All", "*.*")]
+CLAUSE_TYPES = [("PDF, CSV or Excel", "*.pdf *.csv *.xlsx"), ("PDF", "*.pdf"), ("All", "*.*")]
 
 
 def open_path(path: str) -> None:
@@ -39,6 +29,85 @@ def open_path(path: str) -> None:
             subprocess.Popen(["xdg-open", path])
     except Exception as exc:
         messagebox.showerror("Open", str(exc))
+
+
+class PdfReview(tk.Toplevel):
+    """Review window: double-click a clause to switch it between applicable and not applicable."""
+
+    def __init__(self, master, pdf: str, clauses, standard: str, out_dir: str, on_done) -> None:
+        super().__init__(master)
+        self.title("Review clauses found in the PDF")
+        self.geometry("1100x640")
+        self.clauses, self.pdf, self.standard, self.out_dir, self.on_done = clauses, pdf, standard, out_dir, on_done
+        n_shall = sum(len(c.shall) for c in clauses)
+        ttk.Label(self, padding=(10, 8), text=(
+            f"{os.path.basename(pdf)}:  {len(clauses)} clauses,  {n_shall} 'shall' statements.   "
+            "Double-click a row to mark it applicable or not. Clauses without 'shall' start as not applicable."),
+            wraplength=1060).pack(anchor="w")
+        body = ttk.Frame(self, padding=(10, 0))
+        body.pack(fill="both", expand=True)
+        self.tree = ttk.Treeview(body, columns=("use", "clause", "title", "shall", "should"), show="headings")
+        for c, w, a in (("use", 80, "center"), ("clause", 80, "center"), ("title", 380, "w"),
+                        ("shall", 60, "center"), ("should", 60, "center")):
+            self.tree.heading(c, text={"use": "Applicable"}.get(c, c.title()))
+            self.tree.column(c, width=w, anchor=a, stretch=c == "title")
+        self.tree.tag_configure("yes", background="#e8f5e9")
+        self.tree.tag_configure("no", background="#f5f5f5", foreground="#888")
+        sb = ttk.Scrollbar(body, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=sb.set)
+        self.tree.pack(side="left", fill="both", expand=True)
+        sb.pack(side="left", fill="y")
+        self.preview = tk.Text(body, width=50, wrap="word", font=("Segoe UI", 9))
+        self.preview.pack(side="left", fill="both", padx=(8, 0))
+        for i, c in enumerate(clauses):
+            self.tree.insert("", "end", iid=str(i), values=self._row(c), tags=("yes" if c.applicable else "no",))
+        self.tree.bind("<Double-Button-1>", self._toggle)
+        self.tree.bind("<<TreeviewSelect>>", self._show)
+        bar = ttk.Frame(self, padding=10)
+        bar.pack(fill="x")
+        self.draft = tk.BooleanVar(value=True)
+        ttk.Checkbutton(bar, text="Also create draft requirements (one per 'shall')", variable=self.draft).pack(side="left")
+        ttk.Button(bar, text="Cancel", command=self.destroy).pack(side="right")
+        ttk.Button(bar, text="Save and use", command=self._save).pack(side="right", padx=6)
+        self.transient(master)
+
+    @staticmethod
+    def _row(c):
+        return ("yes" if c.applicable else "no", c.clause_id, ("    " * (c.level - 1)) + c.title,
+                len(c.shall), len(c.should))
+
+    def _toggle(self, _e=None) -> None:
+        for iid in self.tree.selection():
+            c = self.clauses[int(iid)]
+            c.applicable = not c.applicable
+            self.tree.item(iid, values=self._row(c), tags=("yes" if c.applicable else "no",))
+
+    def _show(self, _e=None) -> None:
+        sel = self.tree.selection()
+        if not sel:
+            return
+        c = self.clauses[int(sel[0])]
+        self.preview.delete("1.0", "end")
+        self.preview.insert("end", f"{c.clause_id} {c.title}\n\n")
+        for s in c.shall:
+            self.preview.insert("end", f"SHALL  {s}\n\n")
+        for s in c.should:
+            self.preview.insert("end", f"SHOULD {s}\n\n")
+        if not c.shall and not c.should:
+            self.preview.insert("end", "(no requirement statements)")
+
+    def _save(self) -> None:
+        from .pdfimport import save_clauses_csv, save_draft_requirements
+        os.makedirs(self.out_dir, exist_ok=True)
+        base = os.path.splitext(os.path.basename(self.pdf))[0]
+        cl = save_clauses_csv(self.clauses, os.path.join(self.out_dir, f"{base}_clauses.csv"), self.standard)
+        dr = None
+        if self.draft.get():
+            dr = save_draft_requirements(self.clauses, os.path.join(self.out_dir, f"{base}_draft_requirements.csv"))
+        self.on_done(cl, dr)
+        messagebox.showinfo("Saved", f"Clause list saved:\n{cl}" + (f"\n\nDraft requirements:\n{dr}" if dr else "")
+                            + "\n\nYou can open and edit these files in Excel.", parent=self)
+        self.destroy()
 
 
 class App(tk.Tk):
@@ -62,13 +131,13 @@ class App(tk.Tk):
         self._build()
         self.after(100, self._drain)
 
-    # ------------------------------------------------------------------ UI
-    def _file_row(self, parent, label: str, var: tk.StringVar, optional: bool = False) -> None:
+    # UI
+    def _file_row(self, parent, label: str, var: tk.StringVar, optional: bool = False, types=None) -> None:
         ttk.Label(parent, text=label + ("  (optional)" if optional else "")).pack(anchor="w", pady=(2, 0))
         row = ttk.Frame(parent)
         row.pack(fill="x")
         ttk.Entry(row, textvariable=var).pack(side="left", fill="x", expand=True)
-        ttk.Button(row, text="Browse...", command=lambda: self._pick(var, label)).pack(side="left", padx=(4, 0))
+        ttk.Button(row, text="Browse...", command=lambda: self._pick(var, label, types)).pack(side="left", padx=(4, 0))
 
     def _build(self) -> None:
         left = ttk.Frame(self, padding=12, width=370)
@@ -89,7 +158,9 @@ class App(tk.Tk):
         self.std_name, self.clauses = tk.StringVar(), tk.StringVar()
         ttk.Label(f0, text="Name, e.g. IEC 60601-1 or customer spec").pack(anchor="w")
         ttk.Entry(f0, textvariable=self.std_name).pack(fill="x")
-        self._file_row(f0, "Clause list", self.clauses)
+        self._file_row(f0, "Standard file: PDF, or clause list CSV/Excel", self.clauses, types=CLAUSE_TYPES)
+        ttk.Button(f0, text="Review PDF clauses / draft requirements...",
+                   command=self._review_pdf).pack(anchor="w", pady=(4, 0))
 
         f1 = ttk.LabelFrame(left, text="2. Your files (CSV or Excel)", style="Step.TLabelframe", padding=6)
         f1.pack(fill="x", pady=(8, 0))
@@ -177,11 +248,31 @@ class App(tk.Tk):
             t.tag_configure(status, background="#" + fill)
         return t
 
-    # ------------------------------------------------------------ actions
-    def _pick(self, var: tk.StringVar, label: str) -> None:
-        p = filedialog.askopenfilename(title=label, filetypes=FILETYPES)
+    # actions
+    def _pick(self, var: tk.StringVar, label: str, types=None) -> None:
+        p = filedialog.askopenfilename(title=label, filetypes=types or FILETYPES)
         if p:
             var.set(p)
+            if p.lower().endswith(".pdf"):
+                self._review_pdf()
+
+    def _review_pdf(self) -> None:
+        path = self.clauses.get()
+        if not path.lower().endswith(".pdf"):
+            messagebox.showinfo("PDF", "Choose the standard or spec PDF first (step 1).")
+            return
+        try:
+            from .pdfimport import extract_clauses
+            found = extract_clauses(path)
+        except Exception as exc:
+            messagebox.showerror("PDF", str(exc))
+            return
+        PdfReview(self, path, found, self.std_name.get().strip(), self.out.get(), self._use_reviewed)
+
+    def _use_reviewed(self, csv_path: str, draft_path) -> None:
+        self.clauses.set(csv_path)
+        if draft_path and not self.req.get():
+            self.req.set(draft_path)
 
     def _pick_out(self) -> None:
         p = filedialog.askdirectory()

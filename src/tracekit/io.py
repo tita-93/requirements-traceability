@@ -1,11 +1,4 @@
-"""
-io.py
-Reads requirements, tests and results from CSV or Excel (.xlsx).
-
-Column names are matched case-insensitively and common aliases are
-accepted, so exports from Jira, Polarion, DOORS, Excel trackers or test
-frameworks usually work without editing. See COLUMN_ALIASES.
-"""
+"""Reads requirements, tests and results from CSV or Excel (.xlsx)."""
 from __future__ import annotations
 
 import csv
@@ -46,7 +39,7 @@ class Requirement:
     title: str = ""
     risk: str = ""
     method: str = "Test"
-    clauses: List[str] = field(default_factory=list)   # standard clauses this requirement implements
+    clauses: List[str] = field(default_factory=list)  # standard clauses this requirement implements
 
 
 @dataclass
@@ -132,10 +125,12 @@ NOT_APPLICABLE = {"no", "n", "false", "0", "n/a", "na", "not applicable", "exclu
 
 
 def load_clauses(path: Optional[str], standard: str = "") -> List[Clause]:
-    """Clauses of ANY standard or customer spec: one row per clause.
-    Columns: clause_id, title, (optional) standard, (optional) applicable."""
+    """Clauses of ANY standard or customer spec."""
     if not path:
         return []
+    if path.lower().endswith(".pdf"):
+        from .pdfimport import extract_clauses, to_clauses
+        return to_clauses(extract_clauses(path), standard)
     out = []
     for r in _read_rows(path):
         cid = _pick(r, "clause_id")

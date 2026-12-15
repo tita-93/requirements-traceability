@@ -1,13 +1,4 @@
-"""
-report.py
-Writes the traceability report in three formats:
-  * traceability_report.html : one self-contained page (summary cards,
-                               charts, requirement table, issues). Opens
-                               in any browser, easy to attach or archive.
-  * traceability_matrix.xlsx : colour-coded requirement x test matrix plus
-                               a status sheet and an issues sheet.
-  * requirement_status.csv   : flat table for further processing.
-"""
+"""Writes the traceability report as HTML, Excel and CSV."""
 from __future__ import annotations
 
 import base64

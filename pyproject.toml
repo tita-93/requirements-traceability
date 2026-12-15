@@ -14,8 +14,8 @@ keywords = ["traceability", "requirements", "verification", "validation", "test 
 dependencies = []
 
 [project.optional-dependencies]
-full = ["matplotlib>=3.5", "openpyxl>=3.0", "pillow>=9"]
-dev = ["pytest>=7", "matplotlib>=3.5", "openpyxl>=3.0"]
+full = ["matplotlib>=3.5", "openpyxl>=3.0", "pillow>=9", "pypdf>=4"]
+dev = ["pytest>=7", "matplotlib>=3.5", "openpyxl>=3.0", "pypdf>=4"]
 
 [project.scripts]
 tracekit = "tracekit.cli:main"
@@ -27,7 +27,7 @@ tracekit-gui = "tracekit.gui:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-tracekit = ["demo_data/*.csv"]
+tracekit = ["demo_data/*.csv", "demo_data/*.pdf"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

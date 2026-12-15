@@ -1,6 +1,5 @@
 name: windows-app
-# Builds a double-click Windows app (no Python needed).
-# Runs when you push a version tag (e.g. v0.1.0) or press "Run workflow" in the Actions tab.
+# Builds a double-click Windows app on a version tag (e.g. v0.1.0) or from the Actions tab.
 on:
   push:
     tags: ["v*"]

@@ -4,7 +4,7 @@
 
 **Standard / customer spec clauses → requirements → tests → results**
 
-You choose the parent document: an international standard (IEC 60601-1, ISO 26262, IEC 61508, EN 55032...), a customer specification or your own product spec. Load its clause list, your requirements, test cases and results (CSV or Excel), and get:
+You choose the parent document: an international standard (IEC 60601-1, ISO 26262, IEC 61508, EN 55032...), a customer specification or your own product spec. Load it **as a PDF** (or a clause list in CSV/Excel), add your requirements, test cases and results, and get:
 * which clauses are covered, verified or still open
 * a colour-coded requirement to test matrix
 * coverage metrics and a list of gaps to fix
@@ -17,8 +17,6 @@ The standard layer is optional: without it, tracekit traces requirements to test
 
 ![GUI](docs/images/gui_matrix.png)
 
----
-
 ## Three ways to use it
 
 | You are... | Use |
@@ -27,11 +25,9 @@ The standard layer is optional: without it, tracekit traces requirements to test
 | Comfortable with Python | **GUI:** `tracekit-gui`, or **command line:** `tracekit report ...` |
 | Automating releases | **CI gate:** `tracekit report ... --gate` (exit code 1 blocks the pipeline) |
 
----
-
 ## The GUI
 
-1. **Standard (optional):** type its name and choose its clause list.
+1. **Standard (optional):** type its name and choose its **PDF** (or a clause list CSV/Excel). A PDF opens the review window below.
 2. **Your files:** requirements, test cases, test results (CSV or Excel) with the Browse buttons. Or press **Load demo files**.
 3. **Release gate:** minimum coverage, high-risk rules, allow failed tests or not.
 4. Press **Run**.
@@ -40,25 +36,47 @@ You get the gate verdict, coverage cards, the clause status of your standard, a 
 
 ![Standard tab](docs/images/gui_standard.png)
 
+## Start from the standard PDF
+
+Most standards and customer specs come as PDF. Choose the PDF and tracekit:
+
+1. finds the **clauses** (numbered headings such as `4.2.1 Battery protection` or `A.2 Test conditions`)
+2. finds every **shall** (requirement) and **should** (recommendation) statement in each clause
+3. marks clauses without any "shall" (scope, definitions, parent headings) as not applicable
+4. lets you **review**: double-click a clause to switch it between applicable and not applicable
+5. saves the clause list and, if you want, **draft requirements**: one per "shall", already linked to its clause
+
+![PDF review](docs/images/gui_pdf_review.png)
+
+Same from the command line:
+
+```bash
+tracekit pdf standard.pdf --standard "IEC 60601-1" -o clauses.csv --requirements draft_requirements.csv
+```
+
+Open `draft_requirements.csv` in Excel, set the risk and verification method, edit the wording, and use it as your requirements file. The tool proposes, the engineer decides: always review the result.
+
+Notes:
+* The PDF must contain text. Scanned image-only PDFs need OCR first.
+* Your PDF stays on your computer. Nothing is uploaded anywhere.
+* Standards are copyrighted: use your own licensed copy.
+
 | Issues tab | Charts tab |
 |---|---|
 | ![Issues](docs/images/gui_issues.png) | ![Charts](docs/images/gui_charts.png) |
-
----
 
 ## What it answers
 
 | Question | Where you see it |
 |---|---|
 | Which clauses of my standard are covered, verified, failed or open? | **Standard** section, clause status |
+| What does my standard actually require? | **PDF import**: every "shall" per clause, exported as draft requirements |
 | Is every requirement covered by at least one test? | **Test coverage %**, "Not covered" list |
 | Which requirements are actually verified (all linked tests passed)? | **Verified %**, status per requirement |
 | What is failing, blocked or not run yet? | Status pills, Issues table |
 | Are any **high risk** requirements still open? | "High risk open" card, release gate |
 | Do tests point to requirements that don't exist? | Issues: orphan tests, unknown links |
 | Can we release? | **Release gate**: PASSED or BLOCKED with reasons, exit code for CI |
-
----
 
 ## Install
 
@@ -71,7 +89,7 @@ pip install "tracekit[full] @ git+https://github.com/tita-93/requirements-tracea
 tracekit-gui          # open the window
 ```
 
-`[full]` adds charts (matplotlib), Excel support (openpyxl) and GUI images (pillow). On Linux, the GUI also needs `sudo apt install python3-tk`.
+`[full]` adds charts (matplotlib), Excel support (openpyxl), GUI images (pillow) and PDF import (pypdf). On Linux, the GUI also needs `sudo apt install python3-tk`.
 
 ## Try it in 10 seconds
 
@@ -93,13 +111,11 @@ tracekit report -s clauses.csv --standard "IEC 60601-1" -r requirements.csv -t t
 tracekit report -r req.xlsx -t tests.xlsx -R results.csv --gate --min-coverage 95
 ```
 
----
-
 ## Input files
 
 Simple tables, CSV (comma, semicolon or tab) or Excel. Column names are flexible: exports from **Jira, Polarion, DOORS, Excel trackers or test frameworks** usually work as they are.
 
-**clauses.csv** (optional, any standard or spec: you type the clauses that apply to your product)
+**clauses.csv** (optional: created from the PDF by tracekit, or typed by you)
 
 | standard | clause_id | title | applicable |
 |---|---|---|---|
@@ -140,8 +156,6 @@ Accepted column names:
 | method | verification_method, verification |
 | requirements (in tests) | req_ids, covers, verifies, links, traces |
 | result | status, verdict, outcome (pass/passed/ok, fail/failed/nok, blocked, skipped) |
-
----
 
 ## Example output (HTML report)
 
@@ -187,8 +201,6 @@ GATE BLOCKED: standard clauses covered 91.7% < 100.0% (missing: 7.2);
 | `requirement_status.csv` | One row per requirement, for further processing |
 | `standard_clause_status.csv` | One row per clause of your standard (if loaded) |
 
----
-
 ## Status rules
 
 | Status | Meaning |
@@ -208,8 +220,6 @@ GATE BLOCKED: standard clauses covered 91.7% < 100.0% (missing: 7.2);
 * any requirement has failing tests (unless `--allow-failed`)
 * any **high risk** requirement is not verified (risk = High, Critical, Safety, A, C, 1, P1, Major)
 
----
-
 ## Use from Python
 
 ```python
@@ -222,8 +232,6 @@ write_all(rep, "report/", project="My product", gate_reasons=rep.gate(min_covera
 ```
 
 Works well with [hardware-test-automation](https://github.com/tita-93/hardware-test-automation): append each kit's PASS/FAIL to `results.csv` and the matrix updates itself.
-
----
 
 ## License
 
