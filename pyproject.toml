@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "tracekit"
 version = "0.1.0"
-description = "Requirements to test traceability matrix, coverage metrics and release gate, with HTML and Excel reports."
+description = "Trace any standard or customer spec to requirements, tests and results: coverage, gaps, release gate, GUI, HTML and Excel reports."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

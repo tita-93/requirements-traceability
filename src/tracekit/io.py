@@ -25,6 +25,11 @@ COLUMN_ALIASES: Dict[str, List[str]] = {
     "date": ["date", "executed", "run_date", "timestamp", "time"],
     "run_id": ["run_id", "run", "build", "execution", "cycle"],
     "notes": ["notes", "comment", "comments", "remark"],
+    "clause_id": ["clause_id", "clause", "section", "paragraph", "ref", "reference", "id", "key"],
+    "clauses": ["clauses", "clause_ids", "standard_ref", "standard_refs", "source", "sources",
+                "parent", "parents", "derived_from", "trace_to_standard", "reference", "references"],
+    "standard": ["standard", "norm", "document", "spec", "specification"],
+    "applicable": ["applicable", "applicability", "in_scope", "relevant"],
 }
 
 RESULT_MAP = {
@@ -41,6 +46,15 @@ class Requirement:
     title: str = ""
     risk: str = ""
     method: str = "Test"
+    clauses: List[str] = field(default_factory=list)   # standard clauses this requirement implements
+
+
+@dataclass
+class Clause:
+    clause_id: str
+    title: str = ""
+    standard: str = ""
+    applicable: bool = True
 
 
 @dataclass
@@ -99,13 +113,35 @@ def split_ids(text: str) -> List[str]:
     return [p.strip() for p in re.split(r"[;,|\n ]+", text or "") if p.strip()]
 
 
+def split_refs(text: str) -> List[str]:
+    """Clause references may contain spaces ("Clause 5.2"), so split on ; , | only."""
+    return [p.strip() for p in re.split(r"[;,|\n]+", text or "") if p.strip()]
+
+
 def load_requirements(path: str) -> List[Requirement]:
     out = []
     for r in _read_rows(path):
         rid = _pick(r, "req_id")
         if rid:
             out.append(Requirement(rid, _pick(r, "title"), _pick(r, "risk"),
-                                   _pick(r, "method") or "Test"))
+                                   _pick(r, "method") or "Test", split_refs(_pick(r, "clauses"))))
+    return out
+
+
+NOT_APPLICABLE = {"no", "n", "false", "0", "n/a", "na", "not applicable", "excluded"}
+
+
+def load_clauses(path: Optional[str], standard: str = "") -> List[Clause]:
+    """Clauses of ANY standard or customer spec: one row per clause.
+    Columns: clause_id, title, (optional) standard, (optional) applicable."""
+    if not path:
+        return []
+    out = []
+    for r in _read_rows(path):
+        cid = _pick(r, "clause_id")
+        if cid:
+            app = _pick(r, "applicable").strip().lower() not in NOT_APPLICABLE
+            out.append(Clause(cid, _pick(r, "title"), _pick(r, "standard") or standard, app))
     return out
 
 

@@ -19,7 +19,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence
 
-from .io import Requirement, TestCase, TestResult
+from .io import Clause, Requirement, TestCase, TestResult
 
 STATUS_ORDER = ["FAILED", "NOT_COVERED", "BLOCKED", "NOT_RUN", "VERIFIED", "OTHER_METHOD"]
 HIGH_RISK = {"high", "h", "critical", "a", "c", "class c", "safety", "1", "p1", "major"}
@@ -38,6 +38,18 @@ class ReqStatus:
 
 
 @dataclass
+class ClauseStatus:
+    clause: Clause
+    reqs: List[str]
+    req_status: Dict[str, str]
+    status: str
+    # VERIFIED / OTHER_METHOD : all its requirements verified
+    # FAILED / BLOCKED / NOT_RUN : worst state of its requirements (an untested requirement counts as NOT_RUN)
+    # NOT_COVERED : no requirement implements this clause
+    # NOT_APPLICABLE : marked not applicable in the clause list
+
+
+@dataclass
 class TraceReport:
     requirements: List[ReqStatus]
     tests: List[TestCase]
@@ -46,6 +58,9 @@ class TraceReport:
     unknown_links: Dict[str, List[str]] = field(default_factory=dict)  # test -> unknown req ids
     tests_without_result: List[str] = field(default_factory=list)
     results_unknown_test: List[str] = field(default_factory=list)
+    clauses: List[ClauseStatus] = field(default_factory=list)
+    standard: str = ""
+    unknown_clause_refs: Dict[str, List[str]] = field(default_factory=dict)  # req -> unknown clause ids
 
     # ---- metrics --------------------------------------------------------
     def count(self, status: str) -> int:
@@ -66,13 +81,39 @@ class TraceReport:
         return 100.0 * sum(1 for r in t if r.status == "VERIFIED") / len(t) if t else 100.0
 
     @property
+    def applicable_clauses(self) -> List[ClauseStatus]:
+        return [c for c in self.clauses if c.status != "NOT_APPLICABLE"]
+
+    @property
+    def clause_coverage_pct(self) -> float:
+        a = self.applicable_clauses
+        return 100.0 * sum(1 for c in a if c.reqs) / len(a) if a else 100.0
+
+    @property
+    def clause_verified_pct(self) -> float:
+        a = self.applicable_clauses
+        return 100.0 * sum(1 for c in a if c.status in ("VERIFIED", "OTHER_METHOD")) / len(a) if a else 100.0
+
+    def clause_count(self, status: str) -> int:
+        return sum(1 for c in self.clauses if c.status == status)
+
+    @property
     def high_risk_open(self) -> List[ReqStatus]:
         return [r for r in self.requirements if r.high_risk and r.status not in ("VERIFIED", "OTHER_METHOD")]
 
     def gate(self, min_coverage: float = 100.0, allow_failed: bool = False,
-             require_high_risk_verified: bool = True) -> List[str]:
-        """Release gate. Returns the reasons it fails (empty list = gate passed)."""
+             require_high_risk_verified: bool = True,
+             min_clause_coverage: Optional[float] = None) -> List[str]:
+        """Release gate. Returns the reasons it fails (empty list = gate passed).
+        min_clause_coverage: if a standard is loaded, the share of applicable
+        clauses that must be covered by requirements (default: same as min_coverage)."""
         reasons = []
+        if self.clauses:
+            need = min_coverage if min_clause_coverage is None else min_clause_coverage
+            if self.clause_coverage_pct + 1e-9 < need:
+                missing = ", ".join(c.clause.clause_id for c in self.applicable_clauses if not c.reqs)
+                reasons.append(f"standard clauses covered {self.clause_coverage_pct:.1f}% < {need:.1f}% "
+                               f"(missing: {missing})")
         if self.coverage_pct + 1e-9 < min_coverage:
             reasons.append(f"coverage {self.coverage_pct:.1f}% < {min_coverage:.1f}%")
         if not allow_failed and self.count("FAILED"):
@@ -106,7 +147,8 @@ def _status(req: Requirement, results: List[str]) -> str:
 
 
 def analyze(requirements: Sequence[Requirement], tests: Sequence[TestCase],
-            results: Sequence[TestResult] = ()) -> TraceReport:
+            results: Sequence[TestResult] = (), clauses: Sequence[Clause] = (),
+            standard: str = "") -> TraceReport:
     req_ids = OrderedDict((r.req_id, r) for r in requirements)
     links: Dict[str, List[str]] = {rid: [] for rid in req_ids}
     unknown: Dict[str, List[str]] = {}
@@ -127,7 +169,34 @@ def analyze(requirements: Sequence[Requirement], tests: Sequence[TestCase],
     for rid, req in req_ids.items():
         res = {tid: (latest[tid].result if tid in latest else "NOT_RUN") for tid in links[rid]}
         statuses.append(ReqStatus(req, links[rid], res, _status(req, list(res.values()))))
+    # ---- standard layer: clause -> requirements -> tests -> results
+    rank = {s: i for i, s in enumerate(STATUS_ORDER)}
+    clause_ids = OrderedDict((c.clause_id, c) for c in clauses)
+    by_clause: Dict[str, List[str]] = {cid: [] for cid in clause_ids}
+    unknown_refs: Dict[str, List[str]] = {}
+    req_status = {s.req.req_id: s.status for s in statuses}
+    for req in requirements:
+        bad = [c for c in req.clauses if c not in clause_ids]
+        if bad and clause_ids:
+            unknown_refs[req.req_id] = bad
+        for c in req.clauses:
+            if c in by_clause:
+                by_clause[c].append(req.req_id)
+    clause_statuses = []
+    for cid, cl in clause_ids.items():
+        rs = {rid: req_status[rid] for rid in by_clause[cid]}
+        if not cl.applicable:
+            st = "NOT_APPLICABLE"
+        elif not rs:
+            st = "NOT_COVERED"
+        else:
+            st = min(rs.values(), key=lambda s: rank.get(s, 99))
+            if st == "NOT_COVERED":      # a requirement exists but has no test yet
+                st = "NOT_RUN"
+        clause_statuses.append(ClauseStatus(cl, by_clause[cid], rs, st))
+
     return TraceReport(
+        clauses=clause_statuses, standard=standard, unknown_clause_refs=unknown_refs,
         requirements=statuses, tests=list(tests), latest=latest,
         orphan_tests=orphans, unknown_links=unknown,
         tests_without_result=[t.test_id for t in tests if t.test_id not in latest],

@@ -22,8 +22,8 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from .analysis import analyze
-from .io import load_requirements, load_results, load_tests
-from .report import COLORS, FILLS, _issues, write_all, write_html
+from .io import load_clauses, load_requirements, load_results, load_tests
+from .report import COLORS, FILLS, _issues, clause_rows, write_all, write_html
 
 DEMO_DIR = os.path.join(os.path.dirname(__file__), "demo_data")
 FILETYPES = [("CSV or Excel", "*.csv *.xlsx *.txt"), ("All", "*.*")]
@@ -45,7 +45,7 @@ class App(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title("Requirements traceability")
-        self.geometry("1280x780")
+        self.geometry("1280x840")
         self.minsize(1040, 640)
         self.q: "queue.Queue" = queue.Queue()
         self.files = []
@@ -57,14 +57,14 @@ class App(tk.Tk):
             pass
         s.configure("H.TLabel", font=("Segoe UI", 15, "bold"))
         s.configure("Step.TLabelframe.Label", font=("Segoe UI", 10, "bold"))
-        s.configure("Run.TButton", font=("Segoe UI", 11, "bold"), padding=8)
+        s.configure("Run.TButton", font=("Segoe UI", 11, "bold"), padding=6)
         s.configure("Treeview", rowheight=22)
         self._build()
         self.after(100, self._drain)
 
     # ------------------------------------------------------------------ UI
     def _file_row(self, parent, label: str, var: tk.StringVar, optional: bool = False) -> None:
-        ttk.Label(parent, text=label + ("  (optional)" if optional else "")).pack(anchor="w", pady=(4, 0))
+        ttk.Label(parent, text=label + ("  (optional)" if optional else "")).pack(anchor="w", pady=(2, 0))
         row = ttk.Frame(parent)
         row.pack(fill="x")
         ttk.Entry(row, textvariable=var).pack(side="left", fill="x", expand=True)
@@ -74,18 +74,31 @@ class App(tk.Tk):
         left = ttk.Frame(self, padding=12, width=370)
         left.pack(side="left", fill="y")
         left.pack_propagate(False)
+        bottom = ttk.Frame(left)
+        bottom.pack(side="bottom", fill="x")
+        ttk.Button(bottom, text="Load demo files", command=self._demo).pack(anchor="w", pady=(6, 0))
+        self.run_btn = ttk.Button(bottom, text="Run", style="Run.TButton", command=self._run)
+        self.run_btn.pack(fill="x", pady=(8, 4))
+        self.prog = ttk.Progressbar(bottom, mode="indeterminate")
+        self.prog.pack(fill="x")
         ttk.Label(left, text="Requirements traceability", style="H.TLabel").pack(anchor="w")
         ttk.Label(left, text="Requirements to tests, coverage and release gate", foreground="#666").pack(anchor="w", pady=(0, 8))
 
-        f1 = ttk.LabelFrame(left, text="1. Your files (CSV or Excel)", style="Step.TLabelframe", padding=8)
-        f1.pack(fill="x")
+        f0 = ttk.LabelFrame(left, text="1. Standard or customer spec (optional)", style="Step.TLabelframe", padding=6)
+        f0.pack(fill="x")
+        self.std_name, self.clauses = tk.StringVar(), tk.StringVar()
+        ttk.Label(f0, text="Name, e.g. IEC 60601-1 or customer spec").pack(anchor="w")
+        ttk.Entry(f0, textvariable=self.std_name).pack(fill="x")
+        self._file_row(f0, "Clause list", self.clauses)
+
+        f1 = ttk.LabelFrame(left, text="2. Your files (CSV or Excel)", style="Step.TLabelframe", padding=6)
+        f1.pack(fill="x", pady=(8, 0))
         self.req, self.tests, self.res = tk.StringVar(), tk.StringVar(), tk.StringVar()
         self._file_row(f1, "Requirements", self.req)
         self._file_row(f1, "Test cases", self.tests)
         self._file_row(f1, "Test results", self.res, optional=True)
-        ttk.Button(f1, text="Load demo files", command=self._demo).pack(anchor="w", pady=(8, 0))
 
-        f2 = ttk.LabelFrame(left, text="2. Release gate", style="Step.TLabelframe", padding=8)
+        f2 = ttk.LabelFrame(left, text="3. Release gate", style="Step.TLabelframe", padding=6)
         f2.pack(fill="x", pady=(8, 0))
         self.gate = tk.BooleanVar(value=True)
         self.min_cov = tk.DoubleVar(value=100.0)
@@ -99,7 +112,7 @@ class App(tk.Tk):
         ttk.Checkbutton(f2, text="High risk requirements must be verified", variable=self.high_risk).pack(anchor="w")
         ttk.Checkbutton(f2, text="Allow failed tests", variable=self.allow_failed).pack(anchor="w")
 
-        f3 = ttk.LabelFrame(left, text="3. Report", style="Step.TLabelframe", padding=8)
+        f3 = ttk.LabelFrame(left, text="4. Report", style="Step.TLabelframe", padding=6)
         f3.pack(fill="x", pady=(8, 0))
         self.project = tk.StringVar(value="My product")
         ttk.Label(f3, text="Project name").pack(anchor="w")
@@ -111,10 +124,6 @@ class App(tk.Tk):
         ttk.Entry(orow, textvariable=self.out).pack(side="left", fill="x", expand=True)
         ttk.Button(orow, text="...", width=3, command=self._pick_out).pack(side="left", padx=(4, 0))
 
-        self.run_btn = ttk.Button(left, text="Run", style="Run.TButton", command=self._run)
-        self.run_btn.pack(fill="x", pady=(12, 4))
-        self.prog = ttk.Progressbar(left, mode="indeterminate")
-        self.prog.pack(fill="x")
 
         right = ttk.Frame(self, padding=(0, 12, 12, 12))
         right.pack(side="left", fill="both", expand=True)
@@ -124,11 +133,11 @@ class App(tk.Tk):
         self.cards = ttk.Frame(right)
         self.cards.pack(fill="x", pady=(8, 0))
         self.card_vals = {}
-        for key, color in (("Requirements", "#37474f"), ("Coverage", "#1565c0"), ("Verified", COLORS["VERIFIED"]),
+        for key, color in (("Clauses covered", "#6a1b9a"), ("Requirements", "#37474f"), ("Coverage", "#1565c0"), ("Verified", COLORS["VERIFIED"]),
                            ("Failed", COLORS["FAILED"]), ("Not covered", COLORS["NOT_COVERED"]),
                            ("High risk open", COLORS["BLOCKED"])):
             c = tk.Frame(self.cards, bg="white", highlightthickness=1, highlightbackground="#ddd")
-            c.pack(side="left", padx=(0, 8), ipadx=10, ipady=4)
+            c.pack(side="left", padx=(0, 6), ipadx=6, ipady=4)
             tk.Frame(c, bg=color, height=4).pack(fill="x")
             v = tk.Label(c, text="-", font=("Segoe UI", 18, "bold"), bg="white")
             v.pack(anchor="w", padx=8)
@@ -137,13 +146,14 @@ class App(tk.Tk):
 
         self.nb = ttk.Notebook(right)
         self.nb.pack(fill="both", expand=True, pady=(8, 0))
+        self.std_tab = self._tree_tab("Standard")
         self.matrix = self._tree_tab("Matrix")
         self.issues = self._tree_tab("Issues")
         cf = ttk.Frame(self.nb)
         self.nb.add(cf, text="Charts")
         self.chart_row = ttk.Frame(cf)
         self.chart_row.pack(fill="both", expand=True)
-        ff = ttk.Frame(self.nb, padding=8)
+        ff = ttk.Frame(self.nb, padding=6)
         self.nb.add(ff, text="Report files")
         ttk.Button(ff, text="Open HTML report", command=lambda: self._open_ext(".html")).pack(anchor="w")
         ttk.Button(ff, text="Open Excel matrix", command=lambda: self._open_ext(".xlsx")).pack(anchor="w", pady=4)
@@ -181,26 +191,30 @@ class App(tk.Tk):
     def _demo(self) -> None:
         d = os.path.join(self.out.get(), "demo_inputs")
         os.makedirs(d, exist_ok=True)
-        for var, name in ((self.req, "requirements.csv"), (self.tests, "tests.csv"), (self.res, "results.csv")):
+        for var, name in ((self.req, "requirements.csv"), (self.tests, "tests.csv"), (self.res, "results.csv"),
+                          (self.clauses, "standard_clauses.csv")):
             dst = os.path.join(d, name)
             shutil.copy(os.path.join(DEMO_DIR, name), dst)
             var.set(dst)
         self.project.set("Demo: smart charger")
+        self.std_name.set("DPS-01 Demo product spec")
 
     def _run(self) -> None:
         if not self.req.get() or not self.tests.get():
             messagebox.showinfo("Files", "Choose the requirements and test case files (or press Load demo files).")
             return
         args = (self.req.get(), self.tests.get(), self.res.get() or None, self.out.get(), self.project.get(),
-                self.gate.get(), float(self.min_cov.get()), self.allow_failed.get(), self.high_risk.get())
+                self.gate.get(), float(self.min_cov.get()), self.allow_failed.get(), self.high_risk.get(),
+                self.clauses.get() or None, self.std_name.get().strip())
         self.run_btn.state(["disabled"])
         self.prog.start(12)
         self.banner.configure(text="Working...", bg="#fff3cd", fg="#7a5b00")
 
         def work():
             try:
-                req, tests, res, out, project, gate, cov, allow, hr = args
-                rep = analyze(load_requirements(req), load_tests(tests), load_results(res))
+                req, tests, res, out, project, gate, cov, allow, hr, cl, std = args
+                rep = analyze(load_requirements(req), load_tests(tests), load_results(res),
+                              load_clauses(cl, std), std)
                 reasons = rep.gate(cov, allow, hr) if gate else None
                 files = write_all(rep, out, project, reasons)
                 charts = os.path.join(out, "charts")
@@ -234,11 +248,26 @@ class App(tk.Tk):
         else:
             self.banner.configure(text="Release gate BLOCKED:  " + ";  ".join(reasons), bg=COLORS["FAILED"],
                                   fg="white", wraplength=820, justify="left")
-        vals = {"Requirements": len(rep.requirements), "Coverage": f"{rep.coverage_pct:.0f}%",
+        vals = {"Clauses covered": f"{rep.clause_coverage_pct:.0f}%" if rep.clauses else "-",
+                "Requirements": len(rep.requirements), "Coverage": f"{rep.coverage_pct:.0f}%",
                 "Verified": f"{rep.verified_pct:.0f}%", "Failed": rep.count("FAILED"),
                 "Not covered": rep.count("NOT_COVERED"), "High risk open": len(rep.high_risk_open)}
         for k, v in vals.items():
             self.card_vals[k].configure(text=str(v))
+
+        st = self.std_tab
+        st.delete(*st.get_children())
+        st["columns"] = ["clause", "title", "status", "requirements"]
+        for c, w in (("clause", 90), ("title", 280), ("status", 130), ("requirements", 460)):
+            st.heading(c, text=c.title())
+            st.column(c, width=w, minwidth=w, anchor="center" if c in ("clause", "status") else "w", stretch=False)
+        if rep.clauses:
+            for c in rep.clauses:
+                st.insert("", "end", tags=(c.status,), values=[
+                    c.clause.clause_id, c.clause.title, c.status.replace("_", " "),
+                    "   ".join(f"{r} ({v.replace('_', ' ').lower()})" for r, v in c.req_status.items()) or "none"])
+        else:
+            st.insert("", "end", values=["", "No standard loaded (optional: step 1)", "", ""])
 
         tests = [t.test_id for t in rep.tests]
         cols = ["req", "title", "risk", "status"] + tests
@@ -286,7 +315,7 @@ class App(tk.Tk):
         self.file_list.delete(0, "end")
         for f in files:
             self.file_list.insert("end", os.path.abspath(f))
-        self.nb.select(0)
+        self.nb.select(0 if rep.clauses else 1)
 
     def _open_ext(self, ext: str) -> None:
         f = next((x for x in self.files if x.endswith(ext)), None)

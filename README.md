@@ -1,9 +1,16 @@
 # requirements-traceability (tracekit)
 
-**Requirements to test traceability in one command.**
-Feed it your requirements, test cases and test results (CSV or Excel). Get a colour-coded traceability matrix, coverage metrics, a list of gaps to fix and a **release gate** you can run in CI.
+**Trace any standard or specification all the way to test evidence.**
 
-Built for hardware and system V&V teams in regulated industries (medical ISO 13485 / IEC 62304, automotive ISO 26262 / ASPICE, industrial IEC 61508), where every requirement must be traced to evidence.
+**Standard / customer spec clauses → requirements → tests → results**
+
+You choose the parent document: an international standard (IEC 60601-1, ISO 26262, IEC 61508, EN 55032...), a customer specification or your own product spec. Load its clause list, your requirements, test cases and results (CSV or Excel), and get:
+* which clauses are covered, verified or still open
+* a colour-coded requirement to test matrix
+* coverage metrics and a list of gaps to fix
+* a **release gate** you can also run in CI
+
+The standard layer is optional: without it, tracekit traces requirements to tests and results.
 
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
@@ -24,11 +31,14 @@ Built for hardware and system V&V teams in regulated industries (medical ISO 134
 
 ## The GUI
 
-1. **Choose your files** with the Browse buttons: requirements, test cases, test results (CSV or Excel). Or press **Load demo files**.
-2. **Set the release gate:** minimum coverage, high-risk rules, allow failed tests or not.
-3. Press **Run**.
+1. **Standard (optional):** type its name and choose its clause list.
+2. **Your files:** requirements, test cases, test results (CSV or Excel) with the Browse buttons. Or press **Load demo files**.
+3. **Release gate:** minimum coverage, high-risk rules, allow failed tests or not.
+4. Press **Run**.
 
-You get the gate verdict, the coverage cards, a colour-coded matrix, the issues list, charts, and buttons to open the HTML report and the Excel matrix.
+You get the gate verdict, coverage cards, the clause status of your standard, a colour-coded matrix, the issues list, charts, and buttons to open the HTML report and the Excel file.
+
+![Standard tab](docs/images/gui_standard.png)
 
 | Issues tab | Charts tab |
 |---|---|
@@ -40,6 +50,7 @@ You get the gate verdict, the coverage cards, a colour-coded matrix, the issues 
 
 | Question | Where you see it |
 |---|---|
+| Which clauses of my standard are covered, verified, failed or open? | **Standard** section, clause status |
 | Is every requirement covered by at least one test? | **Test coverage %**, "Not covered" list |
 | Which requirements are actually verified (all linked tests passed)? | **Verified %**, status per requirement |
 | What is failing, blocked or not run yet? | Status pills, Issues table |
@@ -75,6 +86,9 @@ This runs on the bundled example (a small battery charger project with 16 requir
 ```bash
 tracekit report -r requirements.csv -t tests.csv -R results.csv -o report/ --project "My product"
 
+# Trace a standard or customer spec too
+tracekit report -s clauses.csv --standard "IEC 60601-1" -r requirements.csv -t tests.csv -R results.csv
+
 # As a release gate in CI (exit code 1 if the gate fails)
 tracekit report -r req.xlsx -t tests.xlsx -R results.csv --gate --min-coverage 95
 ```
@@ -83,14 +97,23 @@ tracekit report -r req.xlsx -t tests.xlsx -R results.csv --gate --min-coverage 9
 
 ## Input files
 
-Three simple tables, CSV (comma, semicolon or tab) or Excel. Column names are flexible: exports from **Jira, Polarion, DOORS, Excel trackers or test frameworks** usually work as they are.
+Simple tables, CSV (comma, semicolon or tab) or Excel. Column names are flexible: exports from **Jira, Polarion, DOORS, Excel trackers or test frameworks** usually work as they are.
 
-**requirements.csv**
+**clauses.csv** (optional, any standard or spec: you type the clauses that apply to your product)
 
-| req_id | title | risk | method |
+| standard | clause_id | title | applicable |
 |---|---|---|---|
-| REQ-001 | Charger shall accept 4.5 V to 5.5 V USB input | High | Test |
-| REQ-012 | Enclosure shall be made of UL94 V-0 plastic | High | Inspection |
+| DPS-01 Demo product spec | 3.3 | Battery temperature protection | yes |
+| DPS-01 Demo product spec | 8.1 | Wireless charging | no |
+
+Mark clauses that don't apply with `no` / `n/a`: they're excluded from coverage but stay visible as evidence of the decision.
+
+**requirements.csv** (the `clauses` column links each requirement to its parent clause(s), e.g. `4.2; 4.3`)
+
+| req_id | title | risk | method | clauses |
+|---|---|---|---|---|
+| REQ-001 | Charger shall accept 4.5 V to 5.5 V USB input | High | Test | 3.1 |
+| REQ-012 | Enclosure shall be made of UL94 V-0 plastic | High | Inspection | 6.1 |
 
 **tests.csv** (one test can verify several requirements: `REQ-004;REQ-006`)
 
@@ -109,6 +132,8 @@ Accepted column names:
 
 | Field | Also accepted |
 |---|---|
+| clause_id (clauses file) | clause, section, paragraph, ref, reference, id |
+| clauses (requirements file) | clause_ids, standard_ref, source, parent, derived_from, references |
 | req_id | requirement_id, requirement, id, key |
 | title | name, summary, description |
 | risk | priority, criticality, severity, safety_class |
@@ -121,6 +146,11 @@ Accepted column names:
 ## Example output (HTML report)
 
 ![Report summary](docs/images/report_summary.png)
+
+### Standard clause status
+Every clause of the parent document, with the requirements that implement it and their status.
+
+![Standard](docs/images/report_standard.png)
 
 ### Requirement to test matrix
 ✔ passed, ✖ failed, • blocked or not run. Hover a cell to see the test result.
@@ -136,12 +166,15 @@ Everything that blocks full traceability, in one list.
 ```
 Requirements : 16
 Coverage     : 92.9%   Verified: 57.1%
+Standard     : DPS-01 Demo product spec: 12 clauses, covered 91.7%, verified 41.7%
+Open clauses : 3.1, 3.2, 3.4, 4.1, 5.2, 7.1, 7.2
 FAILED       : REQ-007, REQ-015
 NOT_COVERED  : REQ-016
 BLOCKED      : REQ-009
 NOT_RUN      : REQ-002, REQ-011
 Orphan tests : TC-14
-GATE BLOCKED: coverage 92.9% < 100.0%; 2 requirement(s) with failing tests;
+GATE BLOCKED: standard clauses covered 91.7% < 100.0% (missing: 7.2);
+              coverage 92.9% < 100.0%; 2 requirement(s) with failing tests;
               high risk requirement(s) not verified: REQ-002, REQ-015
 ```
 
@@ -152,6 +185,7 @@ GATE BLOCKED: coverage 92.9% < 100.0%; 2 requirement(s) with failing tests;
 | `traceability_report.html` | Self-contained page: summary cards, gate, charts, matrix, issues. Opens in any browser, easy to archive as evidence |
 | `traceability_matrix.xlsx` | Matrix sheet (colour-coded), Status sheet, Issues sheet |
 | `requirement_status.csv` | One row per requirement, for further processing |
+| `standard_clause_status.csv` | One row per clause of your standard (if loaded) |
 
 ---
 
@@ -166,7 +200,10 @@ GATE BLOCKED: coverage 92.9% < 100.0%; 2 requirement(s) with failing tests;
 | **NOT COVERED** | No test is linked (and the method is Test) |
 | **OTHER METHOD** | Verified by Inspection, Analysis or Demonstration, so no test is expected |
 
+**Clause status** (standard layer): the worst status of its requirements. NOT COVERED means no requirement implements the clause. NOT APPLICABLE clauses are excluded from coverage.
+
 **Release gate** (with `--gate`) blocks the release if:
+* fewer clauses of the standard are covered than the minimum coverage
 * coverage is below `--min-coverage` (default 100%)
 * any requirement has failing tests (unless `--allow-failed`)
 * any **high risk** requirement is not verified (risk = High, Critical, Safety, A, C, 1, P1, Major)
@@ -176,9 +213,10 @@ GATE BLOCKED: coverage 92.9% < 100.0%; 2 requirement(s) with failing tests;
 ## Use from Python
 
 ```python
-from tracekit import analyze, load_requirements, load_tests, load_results, write_all
+from tracekit import analyze, load_clauses, load_requirements, load_tests, load_results, write_all
 
-rep = analyze(load_requirements("req.xlsx"), load_tests("tests.csv"), load_results("results.csv"))
+rep = analyze(load_requirements("req.xlsx"), load_tests("tests.csv"), load_results("results.csv"),
+              load_clauses("iec60601_clauses.xlsx"), standard="IEC 60601-1")
 print(rep.coverage_pct, rep.verified_pct, [r.req.req_id for r in rep.high_risk_open])
 write_all(rep, "report/", project="My product", gate_reasons=rep.gate(min_coverage=95))
 ```

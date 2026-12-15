@@ -1,4 +1,5 @@
 import os
+import pytest
 
 from tracekit import analyze, load_requirements, load_results, load_tests
 from tracekit.cli import DEMO_DIR, main
@@ -60,3 +61,30 @@ def test_cli_demo_writes_files(tmp_path):
     assert code == 1  # demo data is built to fail the gate
     for f in ("traceability_report.html", "traceability_matrix.xlsx", "requirement_status.csv"):
         assert (tmp_path / f).exists()
+
+
+def test_standard_layer():
+    from tracekit import load_clauses
+    j = lambda n: os.path.join(DEMO_DIR, n)
+    rep = analyze(load_requirements(j("requirements.csv")), load_tests(j("tests.csv")),
+                  load_results(j("results.csv")), load_clauses(j("standard_clauses.csv")), "DPS-01")
+    st = {c.clause.clause_id: c.status for c in rep.clauses}
+    assert st["3.3"] == "VERIFIED"
+    assert st["3.4"] == "FAILED"
+    assert st["3.1"] == "NOT_RUN"          # REQ-016 has no test yet
+    assert st["7.2"] == "NOT_COVERED"      # no requirement for this clause
+    assert st["8.1"] == "NOT_APPLICABLE"
+    assert st["6.1"] == "OTHER_METHOD"
+    assert len(rep.applicable_clauses) == 12
+    assert rep.clause_coverage_pct == pytest.approx(100 * 11 / 12)
+    assert any("standard clauses" in r for r in rep.gate())
+
+
+def test_clause_refs_with_spaces(tmp_path):
+    from tracekit import load_clauses
+    (tmp_path / "c.csv").write_text("clause,title\nClause 5,Thing\n")
+    (tmp_path / "r.csv").write_text("id,title,source\nR1,a,Clause 5; Clause 9\n")
+    reqs = load_requirements(str(tmp_path / "r.csv"))
+    assert reqs[0].clauses == ["Clause 5", "Clause 9"]
+    rep = analyze(reqs, [], [], load_clauses(str(tmp_path / "c.csv")))
+    assert rep.unknown_clause_refs == {"R1": ["Clause 9"]}
