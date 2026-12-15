@@ -1,0 +1,17 @@
+req_id,title,risk,method
+REQ-001,Charger shall accept 4.5 V to 5.5 V USB input,High,Test
+REQ-002,Output voltage shall be 4.20 V +/- 1% in CV phase,High,Test
+REQ-003,Charge current shall be 500 mA +/- 5% in CC phase,High,Test
+REQ-004,Charging shall stop above 45 degC battery temperature,High,Test
+REQ-005,Charging shall stop below 0 degC battery temperature,High,Test
+REQ-006,Charging shall resume after 3 degC hysteresis,Medium,Test
+REQ-007,Standby current shall be below 50 uA,Medium,Test
+REQ-008,LED shall show charging state within 1 s,Low,Test
+REQ-009,LED shall blink on fault,Low,Test
+REQ-010,Device shall survive 1 m drop on concrete,Medium,Test
+REQ-011,Device shall operate from -10 to 50 degC ambient,Medium,Test
+REQ-012,Enclosure shall be made of UL94 V-0 plastic,High,Inspection
+REQ-013,Firmware version shall be readable over USB,Low,Test
+REQ-014,Thermal model shall show PCB below 85 degC at full load,Medium,Analysis
+REQ-015,Charger shall pass ESD +/- 8 kV contact discharge,High,Test
+REQ-016,Charger shall limit inrush current to 1 A,Medium,Test

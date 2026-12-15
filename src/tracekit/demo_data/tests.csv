@@ -1,0 +1,15 @@
+test_id,title,requirements
+TC-01,Input voltage range sweep,REQ-001
+TC-02,CV output accuracy at 3 loads,REQ-002
+TC-03,CC current accuracy,REQ-003
+TC-04,Hot cut-off by NTC emulation,REQ-004;REQ-006
+TC-05,Cold cut-off by NTC emulation,REQ-005;REQ-006
+TC-06,Standby current measurement,REQ-007
+TC-07,LED state timing,REQ-008
+TC-08,LED fault indication,REQ-009
+TC-09,Drop test 1 m,REQ-010
+TC-10,Temperature soak -10 to 50 degC,REQ-011;REQ-002
+TC-11,Firmware version readback,REQ-013
+TC-12,ESD contact discharge,REQ-015
+TC-13,Line regulation at temperature,REQ-002;REQ-011
+TC-14,USB PD negotiation,REQ-099
