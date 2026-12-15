@@ -233,6 +233,21 @@ write_all(rep, "report/", project="My product", gate_reasons=rep.gate(min_covera
 
 Works well with [hardware-test-automation](https://github.com/tita-93/hardware-test-automation): append each kit's PASS/FAIL to `results.csv` and the matrix updates itself.
 
+## Security
+
+* Runs fully on your computer: no accounts, no telemetry, nothing uploaded.
+* Exported CSV and Excel files are protected against formula injection.
+* Dependabot and CodeQL check the code and its libraries automatically.
+* Each Windows download comes with a `.sha256` file. Check it before running:
+
+```
+certutil -hashfile Traceability.exe SHA256
+```
+
+The printed value must match the `.sha256` file. The app is not code-signed yet, so Windows may show a SmartScreen warning: click **More info > Run anyway** only if the checksum matches.
+
+Found a security problem? See [SECURITY.md](SECURITY.md).
+
 ## License
 
 MIT. Made by [tita-93](https://github.com/tita-93).

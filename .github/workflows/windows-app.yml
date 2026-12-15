@@ -16,11 +16,18 @@ jobs:
           python-version: "3.12"
       - run: pip install ".[full]" pyinstaller
       - run: pyinstaller --noconfirm --onefile --windowed --name Traceability --add-data "src/tracekit/demo_data;tracekit/demo_data" --collect-submodules tracekit app.py
+      - name: SHA256 checksum
+        shell: pwsh
+        run: (Get-FileHash dist/Traceability.exe -Algorithm SHA256).Hash.ToLower() + "  Traceability.exe" | Out-File -Encoding ascii dist/Traceability.exe.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: Traceability-windows
-          path: dist/Traceability.exe
+          path: |
+            dist/Traceability.exe
+            dist/Traceability.exe.sha256
       - if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/Traceability.exe
+          files: |
+            dist/Traceability.exe
+            dist/Traceability.exe.sha256

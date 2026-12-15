@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Dict, List, Optional
 
 from .analysis import STATUS_ORDER, TraceReport
+from .safe import safe_dict, safe_row
 
 COLORS = {
     "VERIFIED": "#2e7d32", "FAILED": "#c62828", "NOT_COVERED": "#6d4c41",
@@ -45,7 +46,7 @@ def write_csv(rep: TraceReport, path: str) -> str:
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]) if rows else ["req_id"])
         w.writeheader()
-        w.writerows(rows)
+        w.writerows(safe_dict(r) for r in rows)
     return path
 
 
@@ -70,7 +71,7 @@ def write_excel(rep: TraceReport, path: str) -> Optional[str]:
     for r in rep.requirements:
         row = [r.req.req_id, r.req.title, r.req.risk, r.status]
         row += [r.results.get(t, "") for t in tests]
-        ws.append(row)
+        ws.append(safe_row(row))
         for c in ws[ws.max_row][3:]:
             if c.value:
                 c.fill = fill(c.value)
@@ -89,7 +90,7 @@ def write_excel(rep: TraceReport, path: str) -> Optional[str]:
         for c in ws2[1]:
             c.font = bold
         for r in rows:
-            ws2.append(list(r.values()))
+            ws2.append(safe_row(r.values()))
             ws2.cell(ws2.max_row, 7).fill = fill(r["status"])
 
     if rep.clauses:
@@ -98,7 +99,7 @@ def write_excel(rep: TraceReport, path: str) -> Optional[str]:
         for c in wsS[1]:
             c.font = bold
         for r in clause_rows(rep):
-            wsS.append(list(r.values()))
+            wsS.append(safe_row(r.values()))
             wsS.cell(wsS.max_row, 5).fill = fill(r["status"])
         for col, w in zip("ABCDE", (26, 10, 36, 50, 16)):
             wsS.column_dimensions[col].width = w
@@ -108,7 +109,7 @@ def write_excel(rep: TraceReport, path: str) -> Optional[str]:
     for c in ws3[1]:
         c.font = bold
     for kind, item, detail in _issues(rep):
-        ws3.append([kind, item, detail])
+        ws3.append(safe_row([kind, item, detail]))
     for sheet in (ws2, ws3):
         for col in range(1, sheet.max_column + 1):
             sheet.column_dimensions[get_column_letter(col)].width = 22
@@ -274,7 +275,7 @@ def write_all(rep: TraceReport, out_dir: str, project: str = "Project",
         with open(path, "w", newline="", encoding="utf-8") as f:
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()
-            w.writerows(rows)
+            w.writerows(safe_dict(r) for r in rows)
         files.append(path)
     x = write_excel(rep, os.path.join(out_dir, "traceability_matrix.xlsx"))
     if x:

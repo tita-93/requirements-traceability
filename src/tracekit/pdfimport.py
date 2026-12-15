@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional
 
 from .io import Clause
+from .safe import safe_row
 
 HEADING = re.compile(r"^((?:\d{1,2}(?:\.\d{1,3}){0,5})|(?:[A-H](?:\.\d{1,3}){1,5}))\.?\s+([A-Z(][^\n]{1,110})$")
 TOC_LEADER = re.compile(r"\.{4,}|\s\d+\s*$")
@@ -134,8 +135,8 @@ def save_clauses_csv(pdf_clauses: List[PdfClause], path: str, standard: str = ""
         w = csv.writer(f)
         w.writerow(["standard", "clause_id", "title", "applicable", "shall_count", "should_count"])
         for c in pdf_clauses:
-            w.writerow([standard, c.clause_id, c.title, "yes" if c.applicable else "no",
-                        len(c.shall), len(c.should)])
+            w.writerow(safe_row([standard, c.clause_id, c.title, "yes" if c.applicable else "no",
+                        len(c.shall), len(c.should)]))
     return path
 
 
@@ -150,6 +151,6 @@ def save_draft_requirements(pdf_clauses: List[PdfClause], path: str, prefix: str
                 continue
             items = [("shall", s) for s in c.shall] + ([("should", s) for s in c.should] if include_should else [])
             for i, (kind, s) in enumerate(items, 1):
-                w.writerow([f"{prefix}-{c.clause_id}-{i}", s, "", "Test", c.clause_id,
-                            "requirement" if kind == "shall" else "recommendation"])
+                w.writerow(safe_row([f"{prefix}-{c.clause_id}-{i}", s, "", "Test", c.clause_id,
+                            "requirement" if kind == "shall" else "recommendation"]))
     return path

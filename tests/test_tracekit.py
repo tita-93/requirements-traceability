@@ -113,5 +113,16 @@ def test_pdf_heading_rules():
          "2.1.1.1 Skipped level", "Footer text", "3"],
     ]
     cl = parse_clauses(pages)
-    assert [c.clause_id for c in cl] == ["1", "2", "2.1"]   # contents page dropped, unit line and level jump ignored
+    assert [c.clause_id for c in cl] == ["1", "2", "2.1"]  # contents page dropped, unit line and level jump ignored
     assert cl[2].shall == ["The input shall be 4.5 V to 5.5 V."]
+
+
+def test_exports_block_formula_injection(tmp_path):
+    from openpyxl import load_workbook
+    from tracekit.io import Requirement as Req
+    from tracekit.report import write_all
+    rep = analyze([Req("R1", '=HYPERLINK("http://evil","x")')], [], [])
+    write_all(rep, str(tmp_path))
+    cell = load_workbook(tmp_path / "traceability_matrix.xlsx")["Matrix"]["B2"].value
+    assert cell.startswith("'=")
+    assert "'=HYPERLINK" in (tmp_path / "requirement_status.csv").read_text()
